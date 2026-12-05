@@ -1,0 +1,183 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=1.85cm,top=1.85cm,bottom=1.9cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[hidelinks,colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+
+\setlength{\parskip}{0.42em}
+\setlength{\parindent}{0pt}
+
+\title{\vspace{-0.8cm}\Large\bfseries Calibration Objective Choice in the Heston Model:\\Monte Carlo Recovery vs.\ Twelve-Year Empirical Evidence from SPY Options}
+\author{\normalsize Shaswat Bhaskar}
+\date{\normalsize Technical Summary Report $\cdot$ December 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.45cm}
+
+\begin{abstract}
+\noindent Calibrating the Heston (1993) stochastic volatility model is routinely treated as an optimisation detail secondary to model choice. Evaluating four non-redundant objective functions---dollar error ($L_1$), relative price error ($L_2$), Vega-weighted error ($L_3$), and bid-ask spread-weighted error ($L_5$)---across $400{,}000$ synthetic Monte Carlo fits ($10$ regimes $\times$ $10{,}000$ surfaces) and $11{,}912$ daily SPY empirical fits ($2{,}978$ trading days, $5{,}678{,}416$ clean options, $2014$--$2025$) reveals a sharp empirical-synthetic reversal. Under well-specified homoscedastic dollar noise without a minimum-price screen, unweighted dollar least squares ($L_1$) is asymptotically efficient and wins $149/150$ synthetic Holm-adjusted comparisons ($\text{RMSE}(\kappa)=0.1682$), while relative ($L_2$) and Vega ($L_3$) weighting suffer severe convergence drops ($22.02\%$ and $45.07\%$ in low-skew regimes) from $1/C$ and $1/\mathcal{V}$ amplification on penny quotes. On liquidity-filtered real SPY chains ($\text{mid} \ge \$0.10$), however, no single objective dominates: $L_1$ wins conditional next-day dollar pricing ($\$0.9287$, $p_{\text{Holm}} \le 3.05\times 10^{-6}$), $L_2$ ($1.847\%$) and $L_5$ ($1.854\%$) statistically tie for lowest implied-volatility (IV) MSE, and $L_5$ beats all rivals on IV MAE ($1.403\%$, $p_{\text{Holm}} \le 1.05\times 10^{-9}$) and spread-normalised error ($11.716$, $p_{\text{Holm}} \le 1.19\times 10^{-7}$).
+\end{abstract}
+
+\section{Objective and Mathematical Formulation}
+
+A fundamental property of parametric option calibration under misspecification or noise is that changing the loss weights shifts the pseudo-true parameter target $\boldsymbol{\Theta}^*$. Given spot $S_0$, strike $K_i$, maturity $\tau_i$, risk-free yield $r_i$, continuous dividend yield $q_i$, and Heston parameters $\boldsymbol{\Theta} = (\kappa, \theta, \sigma_v, \rho, v_0)^\top$, the risk-neutral variance satisfies
+\begin{equation}
+dv_t = \kappa(\theta - v_t)\,dt + \sigma_v\sqrt{v_t}\,dW_t^v, \qquad \mathbb{E}[dW_t^S\,dW_t^v] = \rho\,dt,
+\end{equation}
+subject to literature box bounds $\kappa \in [0.01, 20.0]$, $\theta, v_0 \in [10^{-4}, 1.5]$, $\sigma_v \in [0.01, 3.0]$, and $\rho \in [-0.999, 0.1]$. European call prices are evaluated via the branch-cut-continuous Albrecher et al.\ (2007) characteristic function $\phi_2(u)$ enforcing $\operatorname{Re}(d) \ge 0$ integrated with fixed 64-node Gauss--Legendre quadrature over $[10^{-4}, 150.0]$ (agreeing with adaptive integration to $3.31\times 10^{-5}$ at $\tau=0.25$y). Exact price sensitivities $\partial \hat{C}_i/\partial\boldsymbol{\Theta}$ follow Cui et al.\ (2017) using $\nabla_{\!\boldsymbol{\Theta}}\phi(u) = \phi(u)\cdot\mathbf{h}(u)$, matching central finite differences to $1.52\times 10^{-6}$ maximum relative error. All calibrations share a deterministic cold start $\boldsymbol{\Theta}_0 = [1.5, 0.04, 0.30, -0.70, 0.04]$ and constrained Marquardt Levenberg--Marquardt updates $(\mathbf{J}^\top\mathbf{J} + \lambda\operatorname{diag}(\mathbf{J}^\top\mathbf{J}))\Delta = -\mathbf{J}^\top\mathbf{r}$.
+
+Table~\ref{tab:objectives} defines the four distinct estimators studied. An initial codebase audit revealed that a fifth implied-volatility MSE label evaluated $(C_{\text{model}} - C_{\text{mkt}})/\mathcal{V}^{\text{BS}}$ rather than exact Black--Scholes inversion, making it algebraically identical to $L_3$; it was therefore removed as an estimator while exact Black--Scholes root-finding is reserved strictly for common-mask evaluation metrics.
+
+\begin{table}[h!]
+\centering
+\small
+\caption{Non-redundant weighted least-squares calibration objectives ($\mathbf{r}_i(\boldsymbol{\Theta}) = w_i (\hat{C}_i(\boldsymbol{\Theta}) - C_i)$).}
+\label{tab:objectives}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Label & Objective Family & Weight $w_i$ & Floor & Statistical Motivation \\
+\midrule
+$L_1$ & Dollar SSE & $1$ & --- & MLE under homoscedastic dollar error \\
+$L_2$ & Relative SSE & $1 / \max(|C_i|, 0.01)$ & $\$0.01$ & Multiplicative / percentage noise model \\
+$L_3$ & Vega-Weighted SSE & $1 / \max(\mathcal{V}_i^{\text{BS}}, 10^{-6})$ & $10^{-6}$ & First-order Taylor approximation to IV error \\
+$L_5$ & Spread-Weighted SSE & $1 / \max(s_i, 0.01)$ & $\$0.01$ & Liquidity-weighted GLS (Cont \& Tankov, 2004, \S13.2) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Data Pipeline and Experimental Design}
+
+\textbf{Pillar I (Monte Carlo Ground Truth).} Ten parameter regimes (\texttt{R01}--\texttt{R10}, spanning calm complacency to crisis stress) test distinct regions of Heston dynamics: $\sigma_{\text{noise}}\in[\$0.005,\$0.030]$, $v_0\in[0.015,0.180]$, mean reversion $\kappa \in [0.8, 6.0]$, Feller violation ($\sigma_v=0.60, \kappa=1.0, \theta=0.03$), extreme leverage ($\rho=-0.88$), near-symmetric skew ($\rho=-0.15$), and wide spreads ($5\%$). Each surface contains $28$ OTM contracts ($K/S \in [0.85, 1.15]$, $\tau \in \{0.10, 0.25, 0.50, 1.00\}$) perturbed with $\mathcal{N}(0,\sigma_{\text{noise}}^2)$ pricing noise floored at $\$0.001$ (no $\$0.10$ quote screen). With $10{,}000$ replications per regime, $100{,}000$ surfaces yield $400{,}000$ fits.
+
+\textbf{Pillar II (Empirical SPY Pipeline, 2014--2025).} Against $3{,}018$ SPY trading days, raw annual chains span $2{,}997$ trading days and $21{,}034{,}534$ American option quotes ($21$ missing calendar dates). External inputs use strictly causal trailing 252-day dividend yields starting 2012-12-01 (eliminating early-2014 backfill bias) alongside US Treasury curves and VIX closes. Applying an 11-step Bakshi--Cao--Chen (1997) filter and OTM selection ($K/S \in [0.80, 1.20]$, $\tau \in [7\text{d}, 365\text{d}]$, $\text{mid} \ge \$0.10$, relative spread $\le 50\%$, positive liquidity, and no-arbitrage bounds) retains $5{,}704{,}877$ quotes ($27.12\%$; Table~\ref{tab:attrition}). Surface adequacy ($\ge 3$ expiries, $\ge 5$ strikes/expiry, $\ge 20$ contracts) retains $\mathbf{2{,}978}$ trading days ($5{,}678{,}416$ quotes; $11{,}912$ calibrations). Early-exercise premia are stripped across every surviving call and put via a Numba 200-step CRR tree before calibration. Next-day evaluation spans $\mathbf{2{,}940}$ strictly consecutive trading-day pairs ($\Delta_{\text{trade}}=1$; $37$ multi-day gaps audited separately) on strict common valid-IV intersections across all four models ($5{,}535{,}679/5{,}601{,}683 = 98.822\%$ next-day contracts).
+
+\begin{table}[h!]
+\centering
+\small
+\caption{SPY option filter attrition across $2{,}997$ raw trading days ($2014$--$2025$).}
+\label{tab:attrition}
+\begin{tabular}{@{}lrr@{\hspace{1.2cm}}lrr@{}}
+\toprule
+Filter Stage & Removed & \% Raw & Filter Stage & Removed & \% Raw \\
+\midrule
+F1: Zero / negative bid & $1{,}354{,}490$ & $6.44\%$ & F7--8: Moneyness $[0.80, 1.20]$ & $3{,}564{,}323$ & $16.95\%$ \\
+F2: Crossed quotes & $1{,}950$ & $0.01\%$ & F9: No-arbitrage bounds & $293{,}661$ & $1.40\%$ \\
+F3: Minimum price ($<\$0.10$) & $1{,}509{,}162$ & $7.17\%$ & F10: Zero vol.\ \& open int. & $1{,}334{,}308$ & $6.34\%$ \\
+F4: Relative spread ($>50\%$) & $188{,}576$ & $0.90\%$ & F11: Duplicate contracts & $5{,}740$ & $0.03\%$ \\
+F5: Short maturity ($<7\text{d}$) & $1{,}322{,}669$ & $6.29\%$ & OTM selection ($|K/S-1|$) & $2{,}770{,}843$ & $13.17\%$ \\
+F6: Long maturity ($>365\text{d}$) & $2{,}983{,}935$ & $14.19\%$ & \textbf{Clean (before adequacy)} & $\mathbf{5{,}704{,}877}$ & $\mathbf{27.12\%}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Synthetic Monte Carlo Parameter Recovery (400,000 Fits)}
+
+Under homoscedastic pricing errors, $L_1$ achieves the highest convergence ($98.67\%$), lowest iteration count ($8.67$), and lowest parameter RMSE across every parameter (Table~\ref{tab:synth}). Across $150$ Holm-adjusted paired $t$-tests per subset ($300$ total comparisons across $10$ regimes $\times$ $5$ parameters), $L_1$ significantly wins $149/150$ on all surfaces (sole exception: $\theta$ vs.\ $L_3$ in \texttt{R01}, $p_{\text{Holm}}=0.0686$) and $148/150$ on jointly converged surfaces.
+
+The sharpest vulnerability appears in low-skew regimes (\texttt{R09\_NearSymmetricSkew}, $\rho^*=-0.15$), where deep OTM calls trade near the $\$0.001$ floor while inverse weights $1/C$ and $1/\mathcal{V}$ inflate Gaussian noise into pathological gradient spikes. As a result, $L_2$ convergence collapses to $22.02\%$ with $\text{RMSE}(\kappa)=12.1541$, and $L_3$ drops to $45.07\%$ with $\text{RMSE}(\kappa)=9.4741$ (Figure~\ref{fig:synth_rmse}). In synthetic \texttt{R04\_CrisisCrash}, spread weighting ($L_5$) mirrors relative weighting ($L_2$) ($67.66\%$ vs.\ $67.71\%$ convergence) because synthetic spreads equal $0.04\,C_{\text{obs}}$; real market microstructure breaks this proportionality.
+
+\begin{table}[h!]
+\centering
+\small
+\caption{Synthetic Monte Carlo performance aggregated across $10$ regimes ($100{,}000$ fits per objective).}
+\label{tab:synth}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Objective & Conv.\ (\%) & Mean Iters & RMSE($\kappa$) & RMSE($\theta$) & RMSE($\sigma_v$) & RMSE($\rho$) & Pricing RMSE (\$) \\
+\midrule
+$L_1$ (Dollar)   & $\mathbf{98.67\%}$ & $\mathbf{8.67}$ & $\mathbf{0.1682}$ & $\mathbf{0.00048}$ & $\mathbf{0.0210}$ & $\mathbf{0.0238}$ & $\mathbf{0.01245}$ \\
+$L_5$ (Spread)   & $96.65\%$ & $9.27$ & $0.3138$ & $0.00103$ & $0.0394$ & $0.0442$ & $0.01611$ \\
+$L_3$ (Vega)     & $88.04\%$ & $12.98$ & $1.5408$ & $0.09207$ & $0.0891$ & $0.1357$ & $0.02802$ \\
+$L_2$ (Relative) & $77.58\%$ & $22.86$ & $2.3167$ & $0.15351$ & $0.1458$ & $0.1593$ & $0.05452$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.92\textwidth]{../results/final_research/figures/fig05_synthetic_rmse_heatmaps.png}
+\caption{Synthetic parameter recovery RMSE across $10$ market regimes and $4$ calibration objectives ($400{,}000$ fits). Note the breakdown of unweighted $L_2$ and $L_3$ on low-skew deep-wing options in \texttt{R09}.}
+\label{fig:synth_rmse}
+\end{figure}
+
+\section{Empirical SPY Calibration and Conditional Next-Day Performance}
+
+Empirical results across $2{,}978$ trading days ($2014$--$2025$) and $2{,}940$ strict one-trading-day-ahead pairs depart sharply from synthetic rankings (Table~\ref{tab:emp}). Key numerical diagnostics hold uniformly: raw Jacobian condition numbers $\kappa(J)\approx 2{,}301$--$2{,}372$ reflect parameter unit scaling rather than rank deficiency, dropping to moderate scaled values $\kappa(J_{\text{scaled}})=18.17$--$41.46$, while empirical fits violate the Feller boundary on $>94\%$ of days (placing dynamics in the regular, instantaneously reflecting boundary regime). Multi-start checks across $20$ stratified days $\times$ $5$ diverse starts ($400$ fits) show identical converged minima across starts ($\text{relative loss spread} < 1.6\times 10^{-10}$).
+
+\begin{table}[tbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Empirical 12-year calibration ($2{,}978$d) and strict 1-day conditional pricing ($2{,}940$ pairs, common IV mask).}
+\label{tab:emp}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Metric & $L_1$ (Dollar) & $L_2$ (Relative) & $L_3$ (Vega) & $L_5$ (Spread) \\
+\midrule
+Convergence Rate ($2{,}978$d) & $\mathbf{87.91\%}$ & $83.38\%$ & $87.34\%$ & $87.74\%$ \\
+Mean LM Iterations / Time (s) & $\mathbf{31.49}$ / $\mathbf{0.114}$ & $61.04$ / $0.218$ & $36.86$ / $0.132$ & $36.12$ / $0.127$ \\
+Feller Violation Rate (\%) & $\mathbf{94.36\%}$ & $99.87\%$ & $97.88\%$ & $99.53\%$ \\
+Median Scaled Cond.\ $\kappa(J_{\text{scaled}})$ & $41.46$ & $25.76$ & $\mathbf{18.17}$ & $22.85$ \\
+\midrule
+In-Sample Dollar / Common-IV RMSE & $\mathbf{\$0.8109}$ / $1.683\%$ & $\$0.9128$ / $\mathbf{1.487\%}$ & $\$0.9359$ / $1.544\%$ & $\$0.9399$ / $1.499\%$ \\
+Cond.\ 1d Dollar RMSE / MAE (\$) & $\mathbf{0.9287}$ / $\mathbf{0.6210}$ & $1.0047$ / $0.6585$ & $1.0385$ / $0.6822$ & $1.0393$ / $0.6469$ \\
+Cond.\ 1d Common-IV RMSE (\%) & $1.979\%$ & $\mathbf{1.847\%}$ & $1.919\%$ & $1.854\%$ \\
+Cond.\ 1d Common-IV MSE ($\times 10^{-4}$) & $5.332$ & $\mathbf{4.734}$ & $5.448$ & $4.779$ \\
+Cond.\ 1d Common-IV MAE (\%) & $1.487\%$ & $1.431\%$ & $1.498\%$ & $\mathbf{1.403\%}$ \\
+Cond.\ 1d Spread-Norm RMSE / Cov. & $12.985$ / $6.512\%$ & $12.817$ / $6.313\%$ & $13.431$ / $6.345\%$ & $\mathbf{11.716}$ / $\mathbf{6.643\%}$ \\
+Cond.\ 1d CIR-$v_0$ Common-IV RMSE & $1.979\%$ & $\mathbf{1.843\%}$ & $1.913\%$ & $1.847\%$ \\
+Matched-\texttt{contractID} IV RMSE & $1.934\%$ & $\mathbf{1.813\%}$ & $1.885\%$ & $1.815\%$ \\
+Joint Conv.\ ($1{,}872$d) IV RMSE / MAE & $1.862\%$ / $1.386\%$ & $1.742\%$ / $1.338\%$ & $\mathbf{1.719\%}$ / $1.323\%$ & $1.744\%$ / $\mathbf{1.311\%}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Newey--West HAC Diebold--Mariano tests (\texttt{bw=8}, HLN adjusted, Holm corrected across $2{,}940$ pairs) establish three clear statistical conclusions:
+\begin{enumerate}
+\item \textbf{Dollar Valuation:} $L_1$ dominates all rivals in daily dollar MSE ($\text{DM}=-14.728$ vs.\ $L_2$, $-4.956$ vs.\ $L_3$, $-9.420$ vs.\ $L_5$; $p_{\text{Holm}} \le 3.05\times 10^{-6}$) and long-maturity ($181$--$365$d) pricing ($1.286\%$ IV RMSE).
+\item \textbf{Implied-Volatility MSE:} $L_2$ ($4.734\times 10^{-4}$) and $L_5$ ($4.779\times 10^{-4}$) statistically tie ($p_{\text{Holm}} = 0.3215$) and strongly outperform $L_1$ and $L_3$ ($p_{\text{Holm}} \le 7.87\times 10^{-6}$). On the $1{,}872$-day jointly converged subsample (\texttt{bw=7}), $\{L_2, L_3, L_5\}$ tie on IV MSE ($p_{\text{Holm}} = 0.408$).
+\item \textbf{Implied-Volatility MAE \& Spread Fidelity:} $L_5$ decisively outperforms all rivals on daily IV MAE ($1.403\%$, $\text{DM} \in [6.30, 13.39]$, $p_{\text{Holm}} \le 1.05\times 10^{-9}$) and spread-normalised MSE ($\text{RMSE}=11.716$, $p_{\text{Holm}} \le 1.19\times 10^{-7}$). Conclusions remain invariant across HAC bandwidths $\in \{0, 4, 8, 12, 16, 20\}$, matched contracts, and CIR $v_0$ propagation.
+\end{enumerate}
+
+\begin{figure}[tbp]
+\centering
+\begin{minipage}[t]{0.49\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{../results/final_research/figures/fig22_synthetic_vs_empirical_comparison.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{../results/final_research/figures/fig18_regime_pricing_performance.png}
+\end{minipage}
+\caption{\textbf{Left:} Cross-pillar ranking reversal between synthetic parameter recovery and empirical conditional 1d pricing. \textbf{Right:} Next-day conditional Dollar and Common-IV RMSE stratified across the $10$ empirical SPY market regimes.}
+\label{fig:emp_reversal}
+\end{figure}
+
+\section{Explaining the Reversal and Practical Recommendations}
+
+The divergence between Pillar I and Pillar II reflects two distinct structural effects. First, the verified denominator mechanism explains Pillar I: without a minimum-price screen, options near $\$0.001$ blow up $1/C$ and $1/\mathcal{V}$, destabilising $L_2$ and $L_3$. Second, on live SPY chains two features plausibly account for the reversal: (a) the $\$0.10$ filter and $[0.80,1.20]$ moneyness cut eliminate penny tails where $L_2$ and $L_3$ fail, and (b) real equity index chains exhibit strong heteroscedasticity (high-price ITM/ATM contracts carry wider dollar bid-ask spreads than OTM wings) alongside structural jump/misspecification error, weighting $L_1$ disproportionately toward high-premium expiries while $L_2$ and $L_5$ equalise smile curvature across strikes. Note also that Jensen's inequality causes mean daily RMSE ($L_3=1.919\% < L_1=1.979\%$) to disagree with mean daily MSE ($L_3=5.448\times 10^{-4} > L_1=5.332\times 10^{-4}$); model selection should follow the target loss directly.
+
+\textbf{Actionable Guidelines.} Use \textbf{$L_1$ (Dollar SSE)} for book/portfolio dollar-variance hedging and long-dated exposure ($181$--$365$d). Use \textbf{$L_5$ (Spread-Weighted SSE)} as the default cross-sectional volatility-surface fit: it converges almost as often ($87.74\%$) and fast ($0.127$s) as $L_1$, ties $L_2$ on IV MSE, and dominates IV MAE and spread fidelity without $L_2$'s near-zero instability. Whenever using $L_2$ or $L_3$, pairing them with a $\ge \$0.10$ quote floor is strongly advisable.
+
+\begin{thebibliography}{9}\small
+\bibitem{albrecher2007} Albrecher, H., Mayer, P., Schoutens, W., \& Tistaert, J.\ (2007). The Little Heston Trap. \textit{Wilmott Magazine}, Jan, 83--92.
+\bibitem{bcc1997} Bakshi, G., Cao, C., \& Chen, Z.\ (1997). Empirical performance of alternative option pricing models. \textit{J.\ Finance}, 52(5), 2003--2049.
+\bibitem{burkovska2018} Burkovska, O., Gass, M., Glau, K., Mahlstedt, M., Schoutens, W., \& Wohlmuth, B.\ (2018). Calibration to American options: numerical investigation of the de-Americanization method. \textit{Quantitative Finance}, 18(7), 1091--1113.
+\bibitem{cont2004} Cont, R., \& Tankov, P.\ (2004). \textit{Financial Modelling with Jump Processes}. Chapman \& Hall/CRC (Ch.\ 13.2).
+\bibitem{cui2017} Cui, Y., del Ba\~{n}o Rollin, S., \& Germano, G.\ (2017). Full and fast calibration of the Heston stochastic volatility model. \textit{Eur.\ J.\ Oper.\ Res.}, 263(2), 625--638.
+\bibitem{dm1995} Diebold, F.\ X., \& Mariano, R.\ S.\ (1995). Comparing predictive accuracy. \textit{J.\ Bus.\ Econ.\ Stat.}, 13(3), 253--263.
+\bibitem{heston1993} Heston, S.\ L.\ (1993). A closed-form solution for options with stochastic volatility with applications to bond and currency options. \textit{Rev.\ Financ.\ Stud.}, 6(2), 327--343.
+\end{thebibliography}
+
+\end{document}

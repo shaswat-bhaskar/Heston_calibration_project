@@ -1,0 +1,5 @@
+objective,label,residual_formula,weight,denominator_floor,statistical_interpretation
+L1_dollar,Dollar Squared Error,C_model - C_mkt,1,None,MLE under homoscedastic Gaussian dollar errors
+L2_relative,Relative Squared Error,"(C_model - C_mkt) / max(|C_mkt|, 0.01)","1 / max(|C_mkt|, 0.01)",$0.01,Scale-free % fit; amplifies OTM penny noise
+L3_vega,Vega-Weighted Squared Error,"(C_model - C_mkt) / max(Vega_BS, 1e-6)","1 / max(Vega_BS, 1e-6)",1e-6,First-order Taylor approximation to IV-MSE
+L5_spread,Bid-Ask Spread-Weighted Error,"(C_model - C_mkt) / max(Ask - Bid, 0.01)","1 / max(Spread, 0.01)",$0.01,Endogenous GLS inverse-microstructure weighting

@@ -1,0 +1,11 @@
+regime_id,name,kappa,theta,sigma_v,rho,v0,feller_ratio,feller_holds,sigma_noise,spread_fraction,description
+R01_LowVol,Low Volatility Complacency,2.0,0.02,0.3,-0.5,0.015,0.8889,False,0.005,0.01,"Compressed volatility, calm bull market, low pricing noise"
+R02_NormalSteady,Normal Steady Market,2.5,0.04,0.4,-0.65,0.035,1.25,True,0.01,0.015,Standard equilibrium market condition with moderate vol and skew
+R03_ElevatedVol,Elevated Uncertainty,2.5,0.06,0.45,-0.7,0.08,1.4815,True,0.015,0.025,"Impending macro risk, higher variance level, moderate spread widening"
+R04_CrisisCrash,Acute Crisis Crash,3.5,0.1,0.55,-0.8,0.18,2.314,True,0.03,0.04,"Market panic, sharp volatility spike, high noise and wide spreads"
+R05_FastMeanReversion,Fast Mean-Reversion,6.0,0.04,0.4,-0.6,0.06,3.0,True,0.01,0.015,Rapid return to long-run variance level following temporary shock
+R06_SlowMeanReversion,Slow Mean-Reversion,0.8,0.04,0.35,-0.6,0.035,0.5224,False,0.01,0.015,"Persistent volatility clustering, memory in volatility trajectory"
+R07_FellerViolation,Feller Condition Violation,1.0,0.03,0.6,-0.65,0.03,0.1667,False,0.015,0.02,High vol-of-vol where 2*kappa*theta < sigma_v^2 (variance hits zero boundary)
+R08_ExtremeLeverage,Extreme Downside Skew / Leverage,2.5,0.04,0.5,-0.88,0.04,0.8,False,0.01,0.015,Deep negative correlation between returns and volatility
+R09_NearSymmetricSkew,Mild Leverage / Near Symmetric,2.5,0.04,0.25,-0.15,0.035,3.2,True,0.01,0.015,"Low return-volatility correlation, flatter implied volatility skew"
+R10_WideSpreadIlliquid,Illiquid / Microstructure Friction,2.5,0.04,0.45,-0.65,0.04,0.9877,False,0.025,0.05,"Substantial bid-ask spread and observation noise, penalizes unweighted losses"

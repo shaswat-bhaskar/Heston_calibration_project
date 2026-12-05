@@ -1,0 +1,6 @@
+symbol,name,lower_bound,upper_bound,init_guess,role
+kappa,Mean-reversion speed,0.01,20.0,1.5,Term-structure decay rate of variance
+theta,Long-run variance,0.0001,1.5,0.04,Asymptotic variance level as tau -> inf
+sigma_v,Volatility of variance,0.01,3.0,0.3,Controls smile curvature / kurtosis
+rho,Spot-variance correlation,-0.999,0.1,-0.7,Controls implied volatility skew / leverage
+v0,Spot instantaneous variance,0.0001,1.5,0.04,Short-maturity ATM variance level

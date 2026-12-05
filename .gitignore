@@ -1,0 +1,54 @@
+# Heavy local raw archives (reproducibility inputs kept outside Git)
+data/raw_10yr_json/
+data/raw_3yr_csv/
+data/processed/
+data/external/
+
+# Heavy regenerable checkpoints and full contract-level panels (>100 MB total)
+# Summary tables, statistical tests, robustness summaries, and figures remain tracked.
+results/final_research/checkpoints/
+results/final_research/empirical/
+results/final_research/out_of_sample/
+results/final_research/simulation/
+results/final_research/logs/
+results/massive_simulation/
+results/*.csv
+results/*.parquet
+results/*.pkl
+
+# Archives
+*.zip
+*.tar.gz
+
+# Python & caches
+__pycache__/
+*.py[cod]
+*.pyo
+*$py.class
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# LaTeX intermediate build artifacts (keep .tex and compiled .pdf files in docs/)
+*.aux
+*.log
+*.nav
+*.snm
+*.toc
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.bbl
+*.blg
+
+# Notebooks, IDE & OS
+.ipynb_checkpoints/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

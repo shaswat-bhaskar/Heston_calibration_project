@@ -1,0 +1,134 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,landscape,margin=0.65cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{xcolor}
+\pagestyle{empty}
+
+% Color palette
+\definecolor{navy}{HTML}{16324F}
+\definecolor{slate}{HTML}{2A4B6C}
+\definecolor{teal}{HTML}{1B6B72}
+\definecolor{amber}{HTML}{8A5A00}
+\definecolor{burgundy}{HTML}{7A273B}
+\definecolor{bglight}{HTML}{F5F8FB}
+\definecolor{bgteal}{HTML}{F0F7F8}
+\definecolor{bgamber}{HTML}{FBF7EF}
+\definecolor{bgburg}{HTML}{FAF2F4}
+
+\begin{document}
+\vspace*{-0.15cm}
+\begin{center}
+  {\fontsize{15}{18}\selectfont\bfseries\color{navy} Heston Stochastic Volatility Calibration Engine --- System \& Research Architecture}\\[0.2em]
+  {\small\color{black!75} Dual-Pillar Benchmark: 400,000-Surface Monte Carlo Recovery \& Twelve-Year Empirical SPY Options Study (2014--2025) $\cdot$ Analytical Cui Jacobian + Constrained LM}
+\end{center}
+\vspace{0.25cm}
+
+\begin{center}
+\begin{tikzpicture}[
+    font=\sffamily\footnotesize,
+    >=Stealth,
+    colbox/.style={
+        draw=#1!75!black, line width=0.85pt, rounded corners=4pt,
+        inner sep=6.5pt, align=left, anchor=north west
+    },
+    arr/.style={->, line width=1.15pt, color=navy!80}
+]
+
+% ======================== COLUMN 1: DATA & SIMULATION ========================
+\node[colbox=teal, fill=bgteal, text width=7.2cm] (p1) at (0, 0) {
+    \textbf{\color{teal}1A. PILLAR I --- CONTROLLED MONTE CARLO}\\[3pt]
+    $\bullet$ \textbf{10 Regimes (\texttt{R01}--\texttt{R10})}, $10{,}000$ replications per regime\\
+    $\bullet$ $7$ strikes ($K/S \in [0.85, 1.15]$) $\times$ $4$ maturities ($0.10$--$1.00$y)\\
+    $\bullet$ $100{,}000$ surfaces $\times$ $4$ objectives $= \mathbf{400{,}000}$ total fits\\
+    $\bullet$ Homoscedastic noise $\varepsilon_i \sim \mathcal{N}(0,\sigma^2)$, $\$0.001$ floor; proportional spreads\\[3pt]
+    {\scriptsize\color{black!70}Modules: \texttt{src/simulation/\{regime\_configs, synthetic\_surface, noise, monte\_carlo\}.py}}
+};
+
+\node[colbox=slate, fill=bglight, text width=7.2cm, below=0.7cm of p1.south west, anchor=north west] (p2) {
+    \textbf{\color{slate}1B. PILLAR II --- 12-YEAR SPY OPTIONS PIPELINE}\\[3pt]
+    $\bullet$ Raw American chain archive: $21{,}034{,}534$ quotes ($2{,}997$ JSON days)\\
+    $\bullet$ Strictly causal externals (\texttt{external\_clean}): SPY spot, VIX, Treasury yields, trailing 252d dividends (starting 2012-12-01; zero backfill)\\
+    $\bullet$ \textbf{11-step BCC97 filter + OTM}: keeps $5{,}704{,}877$ quotes ($27.12\%$)\\
+    $\bullet$ Adequacy screen ($\ge 3$ expiries, $\ge 5$ strikes/mat, $\ge 20$): $\mathbf{2{,}978}$ trading days ($5{,}678{,}416$ quotes; $11{,}912$ calibrations)\\
+    $\bullet$ \textbf{200-step Numba CRR}: strips early-exercise premia across every surviving call and put ($V_i^{\text{EU}} = V_i^{\text{AM}} - (V^{\text{CRR}} - V^{\text{BS}})_{\sigma_i^{\text{mkt}}}$)\\[3pt]
+    {\scriptsize\color{black!70}Modules: \texttt{src/preprocessing/\{fast\_loader, filters, deamericanize, forward\_curve\}.py}}
+};
+
+% ======================== COLUMN 2: PRICING & OPTIMIZER ========================
+\node[colbox=navy, fill=bglight, text width=8.3cm, right=0.85cm of p1.north east, anchor=north west] (pricer) {
+    \textbf{\color{navy}2A. FOURIER PRICING \& CUI ANALYTICAL JACOBIAN}\\[3pt]
+    $\bullet$ \textbf{Branch-Cut-Safe CF} (Albrecher et al., 2007 $\phi_2$): enforces $\operatorname{Re}(d) \ge 0$, avoiding complex-log discontinuities across extreme parameters\\
+    $\bullet$ \textbf{64-Node Gauss--Legendre} on $[10^{-4}, 150.0]$; precomputed per-maturity complex kernels $\exp(-iu\ln K_k)$ (max diff $3.31\times 10^{-5}$ at $\tau=0.25$)\\
+    $\bullet$ \textbf{Exact Cui et al.\ (2017) Jacobian}: $\nabla_{\!\boldsymbol{\Theta}}\phi(u) = \phi(u)\cdot \mathbf{h}(u)$ matching central finite differences to $1.52\times 10^{-6}$ max relative error\\
+    $\bullet$ \textbf{Numba JIT Engine}: $<10^{-12}$ parity with pure NumPy; safeguarded Newton--Bisection Black--Scholes implied volatility solver\\[3pt]
+    {\scriptsize\color{black!70}Modules: \texttt{src/pricing/\{heston\_cf, heston\_price, heston\_jacobian\}.py}, \texttt{src/utils/quadrature.py}}
+};
+
+\node[colbox=amber, fill=bgamber, text width=8.3cm, below=0.6cm of pricer.south west, anchor=north west] (opt) {
+    \textbf{\color{amber}2B. CONSTRAINED LM OPTIMISER \& FOUR OBJECTIVES}\\[3pt]
+    Common cold start $\boldsymbol{\Theta}_0 = [1.5, 0.04, 0.30, -0.70, 0.04]$ and unified box bounds $[0.01,10^{-4},0.01,-0.999,10^{-4}]$ to $[20,1.5,3,0.1,1.5]$:\\[3pt]
+    \begin{tabular}{@{}l@{\quad}l@{\quad}l@{}}
+    \textbf{L1} & Dollar SSE & $r_i = \hat{C}_i - C_i$ \\
+    \textbf{L2} & Relative SSE & $r_i = (\hat{C}_i - C_i)/\max(|C_i|, 0.01)$ \\
+    \textbf{L3} & Vega-Weighted & $r_i = (\hat{C}_i - C_i)/\max(\mathcal{V}_i^{\text{BS}}, 10^{-6})$ \\
+    \textbf{L5} & Spread-Weighted & $r_i = (\hat{C}_i - C_i)/\max(s_i, 0.01)$
+    \end{tabular}\\[3pt]
+    {\scriptsize\textit{Clean Audit}: Redundant Taylor IV alias removed; exact BS IV reserved strictly for evaluation.}\\[2pt]
+    {\scriptsize\color{black!70}Modules: \texttt{src/calibration/\{fast\_engine, objectives, levenberg\_marquardt, runner\}.py}}
+};
+
+% ======================== COLUMN 3: DIAGNOSTICS & INFERENCE ========================
+\node[colbox=burgundy, fill=bgburg, text width=8.1cm, right=0.85cm of pricer.north east, anchor=north west] (eval) {
+    \textbf{\color{burgundy}3A. DIAGNOSTICS \& STRICT 1-DAY OOS EVALUATION}\\[3pt]
+    $\bullet$ \textbf{Jacobian Conditioning}: parameter unit scaling reveals moderate $\kappa(J_{\text{scaled}}) = 18.2$--$41.5$ vs raw $\approx 2{,}300$\\
+    $\bullet$ \textbf{Boundary Regime}: $>94\%$ of empirical fits violate Feller ($2\kappa\theta < \sigma_v^2$)\\
+    $\bullet$ \textbf{Basin Uniqueness}: 20d $\times$ 5 diverse starts converge to identical minima ($\text{relative loss spread} < 1.6\times 10^{-10}$)\\
+    $\bullet$ \textbf{Strict Causal 1d OOS}: $2{,}940$ gap-$1$ trading-day pairs evaluated under frozen $v_{0,t}$, CIR $v_0$ propagation, and matched \texttt{contractID} symbols\\
+    $\bullet$ \textbf{Common Valid-IV Mask}: $98.822\%$ next-day contract retention
+};
+
+\node[colbox=navy, fill=bglight, text width=8.1cm, below=0.6cm of eval.south west, anchor=north west] (infer) {
+    \textbf{\color{navy}3B. STATISTICAL INFERENCE \& EMPIRICAL REVERSAL}\\[3pt]
+    $\bullet$ \textbf{Inference}: Paired $t$ / Wilcoxon / McNemar (synthetic); Newey--West HLN Diebold--Mariano (\texttt{bw=8}) + Holm correction + 2,000-rep stationary block bootstrap (\texttt{b=10d}); invariant across \texttt{bw} $\in \{0..20\}$\\
+    $\bullet$ \textbf{Pillar I}: \texttt{L1} wins $149/150$ comparisons ($\text{RMSE}(\kappa)=0.1682$); penny quotes cause $1/C, 1/\mathcal{V}$ blow-up in \texttt{R09} (\texttt{L2} $22.02\%$ conv)\\
+    $\bullet$ \textbf{Pillar II}: \texttt{L1} wins Dollar RMSE ($\$0.9287$); \texttt{L2}/\texttt{L5} tie IV MSE ($1.847\%$ / $1.854\%$); \texttt{L5} wins IV MAE ($1.403\%$) \& Spread RMSE ($11.716$)\\[3pt]
+    {\scriptsize\color{black!70}Modules: \texttt{src/analysis/\{statistics, regime\_classifier\_10\}.py}}
+};
+
+% ======================== BOTTOM CI & VERIFICATION BAR ========================
+\path let \p1=(p2.south), \p2=(opt.south), \p3=(infer.south) in
+    coordinate (botline) at (0, {min(\y1, min(\y2, \y3)) - 0.65cm});
+
+\node[draw=slate!75!black, line width=0.85pt, rounded corners=4pt, fill=white,
+      inner sep=6.5pt, align=center, anchor=north west,
+      text width=26.4cm] (ci) at (botline) {
+    \textbf{\color{navy}4. VERIFICATION, TESTS \& GITHUB CI SUITE (\texttt{tests/} + \texttt{.github/workflows/ci.yml})}\\[3pt]
+    $\checkmark$ Branch-cut CF smoothness \& 64-pt quadrature ($<10^{-3}$) \quad
+    $\checkmark$ Cui analytical vs central FD Jacobian ($1.52\times 10^{-6}$) \quad
+    $\checkmark$ Numba vs NumPy parity ($<10^{-12}$) \quad
+    $\checkmark$ 200-step CRR EEP parity (ITM+OTM puts)\\[1.5pt]
+    $\checkmark$ 11-step filter + PCP dividend recovery \quad
+    $\checkmark$ Noiseless 4-objective recovery ($<10^{-4}$) \quad
+    $\checkmark$ HAC DM / Feller / 10-regime classifier \quad
+    $\checkmark$ \texttt{ruff} lint + \texttt{pytest} (15 tests) + quickstart (\texttt{run\_demo.py})
+};
+
+% ======================== CLEAN NON-OVERLAPPING ARROWS ========================
+\draw[arr] (p1.east) -- (pricer.west |- p1.east);
+\draw[arr] (p2.east) -- (opt.west |- p2.east);
+\draw[arr] (pricer.south) -- (opt.north);
+\draw[arr] (pricer.east) -- (eval.west |- pricer.east);
+\draw[arr] (opt.east) -- (infer.west |- opt.east);
+\draw[arr] (eval.south) -- (infer.north);
+
+\draw[->, dashed, line width=0.85pt, color=slate!70] (p2.south) -- (p2.south |- ci.north);
+\draw[->, dashed, line width=0.85pt, color=slate!70] (opt.south) -- (opt.south |- ci.north);
+\draw[->, dashed, line width=0.85pt, color=slate!70] (infer.south) -- (infer.south |- ci.north);
+
+\end{tikzpicture}
+\end{center}
+\end{document}
