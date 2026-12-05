@@ -9,7 +9,7 @@ bulk DataFrame creation for a >30x parsing speedup.
 
 import os
 import json
-from typing import Dict, Optional, List
+from typing import Dict, Optional
 import numpy as np
 import pandas as pd
 

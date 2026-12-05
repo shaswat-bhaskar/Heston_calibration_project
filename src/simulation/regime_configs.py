@@ -10,7 +10,7 @@ for 10 distinct market regimes to test objective function parameter recovery:
 """
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Dict, List
 import numpy as np
 
 
@@ -22,7 +22,7 @@ class SyntheticRegime:
     true_params: np.ndarray  # [kappa, theta, sigma_v, rho, v0]
     sigma_noise: float       # Additive Gaussian price noise std dev
     spread_fraction: float   # Relative bid-ask spread fraction (spread / mid)
-    
+
     @property
     def feller_condition_holds(self) -> bool:
         kappa, theta, sigma_v = self.true_params[0], self.true_params[1], self.true_params[2]

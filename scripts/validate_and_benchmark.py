@@ -8,7 +8,9 @@ Verifies:
   5. Noiseless parameter recovery across all four active objectives (L1, L2, L3, L5).
   6. Optional 30-day real-data benchmark when local SPY raw JSON files are present.
 """
-import os, sys, time
+import os
+import sys
+import time
 import numpy as np
 import pandas as pd
 
@@ -85,7 +87,6 @@ p_rec = np.array([
     for i in range(5)
 ])
 # Check BS price at recovered IV matches p_numba
-from src.calibration.fast_engine import bs_price_scalar
 p_bs_check = np.array([bs_price_scalar(100.0, K_arr[i], T_arr[i], r_arr[i], q_arr[i], ivs_rec[i], bool(is_call[i])) for i in range(5)])
 iv_rt_err = np.max(np.abs(p_bs_check - p_numba))
 assert iv_rt_err < 1e-6

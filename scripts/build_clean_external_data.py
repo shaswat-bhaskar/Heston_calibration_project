@@ -6,7 +6,6 @@ without backfilling, and end='2026-01-01' (exclusive) to capture full 2025 cover
 """
 import os
 import pandas as pd
-import numpy as np
 import yfinance as yf
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))

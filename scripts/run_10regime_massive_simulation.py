@@ -21,7 +21,12 @@ Key Architectural Innovations:
      - Displays live RSS memory usage (via psutil), throughput (surfaces/sec), and ETA.
 """
 
-import sys, os, time, argparse, json, gc
+import sys
+import os
+import time
+import argparse
+import json
+import gc
 import numpy as np
 import pandas as pd
 import psutil
@@ -56,7 +61,7 @@ class WelfordAccumulator:
         self.feller_satisfied_count = 0
         self.total_iterations = 0
         self.total_pricing_rmse = 0.0
-        
+
         # Parameter error tracking
         self.param_names = param_names
         self.mean_err = {p: 0.0 for p in param_names}
@@ -64,7 +69,7 @@ class WelfordAccumulator:
         self.sum_sq_err = {p: 0.0 for p in param_names}
         self.min_err = {p: float("inf") for p in param_names}
         self.max_err = {p: float("-inf") for p in param_names}
-    
+
     def update(self, rec: Dict[str, Any]):
         self.count += 1
         if rec.get("converged", False):
@@ -73,19 +78,19 @@ class WelfordAccumulator:
             self.feller_satisfied_count += 1
         self.total_iterations += rec.get("iterations", 0)
         self.total_pricing_rmse += rec.get("pricing_rmse", 0.0)
-        
+
         for p in self.param_names:
             err = rec.get(f"error_{p}", None)
             if err is not None and not np.isnan(err):
                 # Update sum of squares
                 self.sum_sq_err[p] += err ** 2
-                
+
                 # Welford update
                 delta = err - self.mean_err[p]
                 self.mean_err[p] += delta / self.count
                 delta2 = err - self.mean_err[p]
                 self.M2_err[p] += delta * delta2
-                
+
                 # Min / Max
                 if err < self.min_err[p]:
                     self.min_err[p] = err
@@ -134,7 +139,7 @@ def parse_args():
 def _run_single_surface_calibration(args_tuple):
     """Worker function for single surface calibration."""
     (regime_dict, rep, seed, n_quad, max_iter, moneyness_grid, maturity_grid) = args_tuple
-    
+
     true_params = np.array(regime_dict["true_params"])
     clean_surface = build_synthetic_surface(
         true_params=true_params,
@@ -145,7 +150,7 @@ def _run_single_surface_calibration(args_tuple):
         q=0.015,
         n_quad=n_quad,
     )
-    
+
     rng = np.random.default_rng(seed)
     noisy_surface = dict(clean_surface)
     noisy_surface = add_gaussian_price_noise(
@@ -155,14 +160,14 @@ def _run_single_surface_calibration(args_tuple):
         noisy_surface, spread_fraction=regime_dict["spread_fraction"]
     )
     noisy_surface = compute_obs_ivs(noisy_surface)
-    
+
     calib_results = calibrate_one_surface(
         noisy_surface,
         objectives=list(OBJECTIVE_MAP.keys()),
         max_iter=max_iter,
         n_quad=n_quad,
     )
-    
+
     rows = []
     for obj_name, res in calib_results.items():
         rec = {
@@ -199,14 +204,14 @@ def run_massive_simulation():
     args = parse_args()
     chunks_dir = os.path.join(args.output_dir, "chunks")
     os.makedirs(chunks_dir, exist_ok=True)
-    
+
     manifest_file = os.path.join(args.output_dir, "manifest.json")
     summary_file = os.path.join(args.output_dir, "regime_objective_comparison_massive.csv")
-    
+
     # 1. Scan existing chunks for resumption
     completed_chunks = set()
     completed_reps_per_regime = {k: 0 for k in SYNTHETIC_REGIMES.keys()}
-    
+
     if os.path.exists(manifest_file):
         try:
             with open(manifest_file, "r") as f:
@@ -215,7 +220,7 @@ def run_massive_simulation():
                 completed_reps_per_regime = manifest_data.get("completed_reps", completed_reps_per_regime)
         except Exception:
             pass
-    
+
     # Also inspect actual chunk files on disk
     for fname in os.listdir(chunks_dir):
         if fname.endswith(".parquet") and fname.startswith("chunk_"):
@@ -230,15 +235,15 @@ def run_massive_simulation():
                         completed_reps_per_regime[reg_id] = max(completed_reps_per_regime[reg_id], end_rep)
                 except ValueError:
                     pass
-    
+
     regimes = get_all_regimes()
     param_names = ["kappa", "theta", "sigma_v", "rho", "v0"]
     moneyness_grid = np.array([0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15])
     maturity_grid = np.array([0.10, 0.25, 0.50, 1.00])
-    
+
     total_surfaces = len(regimes) * args.replications
     total_calibrations = total_surfaces * len(OBJECTIVE_MAP)
-    
+
     print("=" * 80)
     print("10-REGIME MASSIVE MONTE CARLO ENGINE (MEMORY-OPTIMIZED STREAMING)")
     print(f"  Target Replications Per Regime : {args.replications:,}")
@@ -249,13 +254,13 @@ def run_massive_simulation():
     print(f"  Current Base RAM Usage         : {get_current_rss_mb():.2f} MB")
     print(f"  Storage Location               : {chunks_dir}")
     print("=" * 80)
-    
+
     # Initialize Online Welford Accumulators per (regime_id, objective)
     accumulators = {}
     for reg in regimes:
         for obj in OBJECTIVE_MAP.keys():
             accumulators[(reg.regime_id, obj)] = WelfordAccumulator(param_names)
-    
+
     # Replay existing chunks into Welford accumulators to restore exact state
     if completed_chunks:
         print(f"\n[Checkpoint] Replaying {len(completed_chunks)} existing chunks into memory accumulators...")
@@ -271,22 +276,22 @@ def run_massive_simulation():
             except Exception as e:
                 print(f"  Warning reading {cname}: {e}")
         print(f"[Checkpoint] State restored in {time.time() - t_replay:.2f}s. Current RAM: {get_current_rss_mb():.2f} MB")
-    
+
     t0_master = time.time()
     total_completed_surfaces = sum(min(completed_reps_per_regime.get(r.regime_id, 0), args.replications) for r in regimes)
-    
+
     # Concurrency execution
     from concurrent.futures import ProcessPoolExecutor
-    
+
     for r_idx, regime in enumerate(regimes, 1):
         start_rep = completed_reps_per_regime.get(regime.regime_id, 0)
         if start_rep >= args.replications:
             print(f"[{r_idx:02d}/10] Regime {regime.regime_id}: already completed ({start_rep}/{args.replications}). Skipping.")
             continue
-        
+
         print(f"\n[{r_idx:02d}/10] Starting Regime: {regime.regime_id} — {regime.name}")
         print(f"       Resuming from rep {start_rep + 1} to {args.replications}...")
-        
+
         regime_dict = {
             "regime_id": regime.regime_id,
             "name": regime.name,
@@ -294,17 +299,16 @@ def run_massive_simulation():
             "sigma_noise": regime.sigma_noise,
             "spread_fraction": regime.spread_fraction,
         }
-        
-        chunk_buffer = []
+
         rep_cursor = start_rep
-        
+
         while rep_cursor < args.replications:
             chunk_start = rep_cursor + 1
             chunk_end = min(rep_cursor + args.chunk_size, args.replications)
             chunk_filename = f"chunk_{regime.regime_id}_{chunk_start:06d}_{chunk_end:06d}.parquet"
-            
+
             t_chunk_start = time.time()
-            
+
             # Build tasks for this chunk
             tasks = []
             for rep in range(chunk_start, chunk_end + 1):
@@ -313,14 +317,14 @@ def run_massive_simulation():
                     regime_dict, rep, rep_seed, args.n_quad, args.max_iter,
                     moneyness_grid, maturity_grid
                 ))
-            
+
             # Execute chunk via ProcessPoolExecutor
             if args.workers > 1:
                 with ProcessPoolExecutor(max_workers=args.workers) as executor:
                     chunk_results = list(executor.map(_run_single_surface_calibration, tasks))
             else:
                 chunk_results = [_run_single_surface_calibration(task) for task in tasks]
-            
+
             # Flatten chunk rows
             flat_rows = []
             for res_list in chunk_results:
@@ -330,25 +334,25 @@ def run_massive_simulation():
                     key = (row["regime_id"], row["objective"])
                     if key in accumulators:
                         accumulators[key].update(row)
-            
+
             # Stream chunk directly to parquet
             chunk_path = os.path.join(chunks_dir, chunk_filename)
             df_chunk = pd.DataFrame(flat_rows)
             df_chunk.to_parquet(chunk_path, index=False)
-            
+
             # Clear references and force garbage collection
             del df_chunk, flat_rows, chunk_results, tasks
             gc.collect()
-            
+
             completed_chunks.add(chunk_filename)
             rep_cursor = chunk_end
             completed_reps_per_regime[regime.regime_id] = rep_cursor
             total_completed_surfaces += (chunk_end - chunk_start + 1)
-            
+
             t_chunk_elapsed = time.time() - t_chunk_start
             reps_in_chunk = chunk_end - chunk_start + 1
             chunk_rate = reps_in_chunk / max(t_chunk_elapsed, 1e-6)
-            
+
             # Overall progress & ETA
             elapsed_total = time.time() - t0_master
             pct_total = (total_completed_surfaces / total_surfaces) * 100.0
@@ -356,13 +360,13 @@ def run_massive_simulation():
             avg_rate = total_completed_surfaces / max(elapsed_total, 1e-6)
             eta_sec = rem_surfaces / max(avg_rate, 1e-6)
             eta_min = eta_sec / 60.0
-            
+
             rss_mb = get_current_rss_mb()
-            
+
             print(f"  -> [{regime.regime_id}] Chk {chunk_start:06d}-{chunk_end:06d} ({reps_in_chunk} reps) in {t_chunk_elapsed:.1f}s "
                   f"[{chunk_rate:.1f} surf/s] | Total: {total_completed_surfaces:,}/{total_surfaces:,} ({pct_total:.2f}%) "
                   f"| RAM: {rss_mb:.1f} MB | ETA: {eta_min:.1f} min")
-            
+
             # Save manifest & running summary periodically
             with open(manifest_file, "w") as f:
                 json.dump({
@@ -371,7 +375,7 @@ def run_massive_simulation():
                     "total_completed_surfaces": total_completed_surfaces,
                     "last_update": time.strftime("%Y-%m-%d %H:%M:%S"),
                 }, f, indent=2)
-            
+
             # Dump updated summary table
             summary_records = []
             for (reg_id, obj_name), acc in accumulators.items():
@@ -379,7 +383,7 @@ def run_massive_simulation():
                     rec = {"regime_id": reg_id, "objective": obj_name}
                     rec.update(acc.to_dict())
                     summary_records.append(rec)
-            
+
             if summary_records:
                 df_sum = pd.DataFrame(summary_records)
                 df_sum.sort_values(["regime_id", "objective"], inplace=True)

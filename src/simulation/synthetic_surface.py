@@ -13,7 +13,7 @@ wrapper that:
 """
 
 import numpy as np
-from typing import Dict, Any, List
+from typing import Dict, Any
 
 from src.pricing.heston_price import heston_price_fixed_quad
 from src.utils.quadrature import get_gauss_legendre_nodes_weights
@@ -31,10 +31,10 @@ def build_synthetic_surface(
 ) -> Dict[str, Any]:
     """
     Build a synthetic European option surface from known Heston parameters.
-    
+
     Parameter ordering (consistent with project):
         theta = [kappa, theta_long, sigma_v, rho, v0]
-    
+
     Args:
         S0: spot price
         r: risk-free rate (constant for all contracts)
@@ -43,7 +43,7 @@ def build_synthetic_surface(
         moneyness_grid: K/S0 values (default: [0.90, 0.95, 1.00, 1.05, 1.10])
         maturity_grid: maturities in years (default: [0.25, 0.50, 1.00])
         n_quad: quadrature nodes
-        
+
     Returns:
         dict with strikes, maturities, true_prices, true_ivs, true_vegas,
         rates, dividends, is_call, and metadata.
@@ -51,20 +51,20 @@ def build_synthetic_surface(
     if true_params is None:
         # Default: realistic Heston parameters
         true_params = np.array([2.50, 0.040, 0.45, -0.65, 0.035])
-    
+
     if moneyness_grid is None:
         moneyness_grid = np.array([0.90, 0.95, 1.00, 1.05, 1.10])
-    
+
     if maturity_grid is None:
         maturity_grid = np.array([0.25, 0.50, 1.00])
-    
+
     kappa, theta_long, sigma_v, rho, v0 = true_params
-    
+
     # Build the (K, T) grid — OTM calls for K >= S0, OTM puts for K < S0
     strikes_list = []
     maturities_list = []
     is_call_list = []
-    
+
     for T in maturity_grid:
         for m in moneyness_grid:
             K = S0 * m
@@ -72,18 +72,18 @@ def build_synthetic_surface(
             maturities_list.append(T)
             # OTM convention: call for K >= S0, put for K < S0
             is_call_list.append(m >= 1.0)
-    
+
     strikes = np.array(strikes_list, dtype=np.float64)
     maturities = np.array(maturities_list, dtype=np.float64)
     is_call = np.array(is_call_list, dtype=bool)
     N = len(strikes)
-    
+
     rates = np.full(N, r, dtype=np.float64)
     dividends = np.full(N, q, dtype=np.float64)
-    
+
     # Quadrature nodes
     nodes, weights = get_gauss_legendre_nodes_weights(n_quad, a=1e-4, b=150.0)
-    
+
     # ---- Compute true prices using EXISTING pricer ----
     true_prices = np.zeros(N, dtype=np.float64)
     for i in range(N):
@@ -99,7 +99,7 @@ def build_synthetic_surface(
             disc_S = S0 * np.exp(-q * maturities[i])
             disc_K = strikes[i] * np.exp(-r * maturities[i])
             true_prices[i] = call_price - disc_S + disc_K
-    
+
     # ---- Compute BS implied vols of the true prices ----
     true_ivs = np.zeros(N, dtype=np.float64)
     iv_inversion_failed = []
@@ -111,14 +111,14 @@ def build_synthetic_surface(
         if iv <= 0.01 or iv >= 4.99:
             iv_inversion_failed.append(i)
         true_ivs[i] = iv
-    
+
     # ---- Compute BS vegas (convention: dC/d(sigma), per 1.0 vol unit) ----
     true_vegas = np.zeros(N, dtype=np.float64)
     for i in range(N):
         true_vegas[i] = _bs_vega(
             S0, strikes[i], maturities[i], r, q, true_ivs[i]
         )
-    
+
     return {
         "S0": S0,
         "r": r,

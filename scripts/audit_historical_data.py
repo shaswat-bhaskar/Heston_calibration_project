@@ -9,16 +9,14 @@ Outputs:
   results/final_research/tables/raw_data_annual_summary.csv
 """
 import os
-import sys
 import json
 import time
 import gc
 import pandas as pd
-import numpy as np
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 JSON_DIR = os.path.join(PROJECT_ROOT, "data", "raw_10yr_json", "spy_options")
-EXT_DIR = os.path.join(PROJECT_ROOT, "data", "external")
+EXT_DIR = os.path.join(PROJECT_ROOT, "data", "external_clean")
 OUT_DOC = os.path.join(PROJECT_ROOT, "results", "final_research", "documentation")
 OUT_TBL = os.path.join(PROJECT_ROOT, "results", "final_research", "tables")
 os.makedirs(OUT_DOC, exist_ok=True)
@@ -63,13 +61,13 @@ for year in range(2014, 2026):
     if not os.path.exists(fpath):
         print(f"MISSING FILE: {fpath}")
         continue
-    
+
     t0 = time.time()
     size_mb = os.path.getsize(fpath) / (1024 ** 2)
     with open(fpath, "r", encoding="utf-8") as f:
         raw = json.load(f)
     t_load = time.time() - t0
-    
+
     year_dates = []
     n_quotes = 0
     empty_days = 0
@@ -77,7 +75,7 @@ for year in range(2014, 2026):
     has_bid_ask = 0
     has_iv = 0
     has_contract_id = 0
-    
+
     if isinstance(raw, dict):
         schema_type = "dict"
         for d in sorted(raw.keys()):
@@ -102,18 +100,18 @@ for year in range(2014, 2026):
                 empty_days += 1
     else:
         schema_type = str(type(raw))
-    
+
     keys = sorted(sample_rec.keys()) if sample_rec else []
     all_sample_keys[year] = keys
-    
+
     year_dates_sorted = sorted(year_dates)
     unique_dates = sorted(set(year_dates))
     all_json_dates.update(unique_dates)
-    
+
     spy_year_dates = {d for d in spy_dates_2014_2025 if d.startswith(f"{year}-")}
     missing_from_json = sorted(spy_year_dates - set(unique_dates))
     extra_in_json = sorted(set(unique_dates) - spy_year_dates)
-    
+
     row = {
         "year": year,
         "schema": schema_type,
@@ -141,7 +139,7 @@ for year in range(2014, 2026):
         print(f"    Missing vs SPY: {missing_from_json}")
     if extra_in_json:
         print(f"    Extra vs SPY:   {extra_in_json}")
-    
+
     del raw
     gc.collect()
 

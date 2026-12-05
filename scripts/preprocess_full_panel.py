@@ -13,7 +13,6 @@ Outputs full audit tables:
 import os
 import sys
 import time
-import json
 import gc
 import pandas as pd
 import numpy as np

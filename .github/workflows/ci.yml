@@ -31,7 +31,7 @@ jobs:
         run: python -m compileall -q src tests scripts
 
       - name: Lint with Ruff
-        run: ruff check src tests
+        run: ruff check src tests scripts
 
       - name: Run pytest suite
         run: pytest -v

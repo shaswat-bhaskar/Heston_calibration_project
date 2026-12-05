@@ -14,7 +14,6 @@ import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
 import seaborn as sns
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -116,7 +115,6 @@ def generate_all_tables():
     # Synthetic Tables 6-12
     sim_sum = pd.read_csv(os.path.join(BASE, "simulation", "simulation_summary.csv"))
     sim_all = sim_sum[sim_sum["subset"] == "all_finite"]
-    sim_conv = sim_sum[sim_sum["subset"] == "converged_only"]
 
     bias_cols = ["subset", "regime_id", "objective", "n_obs", "bias_kappa", "bias_theta", "bias_sigma_v", "bias_rho", "bias_v0"]
     rmse_cols = ["subset", "regime_id", "objective", "n_obs", "rmse_kappa", "rmse_theta", "rmse_sigma_v", "rmse_rho", "rmse_v0"]

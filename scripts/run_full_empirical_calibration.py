@@ -20,7 +20,6 @@ Outputs:
 import os
 import sys
 import time
-import json
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
@@ -212,7 +211,7 @@ def run_full_calibration(workers: int = 10, max_iter: int = 100, n_quad: int = 6
     date_to_vix = dict(zip(reg_panel["date"], reg_panel["vix_close"]))
 
     print("=" * 75)
-    print(f"FULL 12-YEAR HESTON EMPIRICAL CALIBRATION (2014-2025)")
+    print("FULL 12-YEAR HESTON EMPIRICAL CALIBRATION (2014-2025)")
     print(f"  Objectives: {ACTIVE_OBJECTIVES} (common cold-start init)")
     print(f"  Workers: {workers}, max_iter: {max_iter}, n_quad: {n_quad}")
     print("=" * 75, flush=True)

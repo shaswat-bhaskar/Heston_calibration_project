@@ -14,9 +14,9 @@ observed prices, initial guess, bounds, optimizer tolerances, and grid are ident
 import time
 import numpy as np
 import pandas as pd
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 
-from src.calibration.objectives import MultiObjectiveCalibration, ObjectiveType, _bs_vega
+from src.calibration.objectives import MultiObjectiveCalibration, ObjectiveType
 from src.calibration.levenberg_marquardt import levenberg_marquardt
 from src.utils.constants import (
     DEFAULT_INITIAL_GUESS, DEFAULT_LOWER_BOUNDS, DEFAULT_UPPER_BOUNDS,
@@ -42,7 +42,7 @@ class _LMAdapter:
         self._multi_obj = multi_obj
         self._obj_type = obj_type
         self.N = multi_obj.N
-    
+
     def evaluate(self, theta):
         return self._multi_obj.evaluate(theta, self._obj_type)
 
@@ -56,14 +56,14 @@ def calibrate_one_surface(
 ) -> Dict[str, Dict[str, Any]]:
     """
     Calibrate all objectives on one (possibly noisy) synthetic surface.
-    
+
     Args:
         surface: dict from build_synthetic_surface + noise
         objectives: list of objective names (default: all 4 active objectives)
         theta_init: starting point (default: DEFAULT_INITIAL_GUESS)
         max_iter: max LM iterations
         n_quad: quadrature nodes
-        
+
     Returns:
         dict mapping objective name -> result dict
     """
@@ -71,12 +71,12 @@ def calibrate_one_surface(
         objectives = list(OBJECTIVE_MAP.keys())
     if theta_init is None:
         theta_init = DEFAULT_INITIAL_GUESS.copy()
-    
+
     # Use observed (noisy) prices if available, else true prices
     market_prices = surface.get("obs_prices", surface["true_prices"])
     market_ivs = surface.get("obs_ivs", surface.get("true_ivs"))
     bid_ask_spreads = surface.get("spread")
-    
+
     # Build the multi-objective calibration object
     multi_obj = MultiObjectiveCalibration(
         S0=surface["S0"],
@@ -90,14 +90,14 @@ def calibrate_one_surface(
         bid_ask_spreads=bid_ask_spreads,
         n_quad=n_quad,
     )
-    
+
     true_params = surface["true_params"]
     results = {}
-    
+
     for obj_name in objectives:
         obj_type = OBJECTIVE_MAP[obj_name]
         adapter = _LMAdapter(multi_obj, obj_type)
-        
+
         t0 = time.time()
         try:
             lm_res = levenberg_marquardt(
@@ -108,27 +108,27 @@ def calibrate_one_surface(
                 max_iter=max_iter,
             )
             elapsed = time.time() - t0
-            
+
             theta_hat = lm_res.optimal_theta
             errors = theta_hat - true_params
             abs_errors = np.abs(errors)
-            
+
             # Check boundary hits
             at_lower = np.isclose(theta_hat, DEFAULT_LOWER_BOUNDS, atol=1e-6)
             at_upper = np.isclose(theta_hat, DEFAULT_UPPER_BOUNDS, atol=1e-6)
             n_boundary_hits = int(at_lower.sum() + at_upper.sum())
-            
+
             # Feller condition
             feller_ok, feller_ratio = check_feller_condition(
                 theta_hat[0], theta_hat[1], theta_hat[2]
             )
-            
+
             # Pricing RMSE and MAE at the solution
             model_p, _ = multi_obj._compute_model_prices_and_jacobian(theta_hat)
             price_errors = model_p - market_prices
             pricing_rmse = float(np.sqrt(np.mean(price_errors**2)))
             pricing_mae = float(np.mean(np.abs(price_errors)))
-            
+
             results[obj_name] = {
                 "converged": lm_res.converged,
                 "iterations": lm_res.iterations,
@@ -168,7 +168,7 @@ def calibrate_one_surface(
                 "feller_ratio": float(feller_ratio),
                 "error": None,
             }
-            
+
         except Exception as e:
             elapsed = time.time() - t0
             results[obj_name] = {
@@ -190,7 +190,7 @@ def calibrate_one_surface(
                 "gradient_norm": np.nan,
                 "message": f"Exception: {e}",
             }
-    
+
     return results
 
 
@@ -214,7 +214,7 @@ def run_monte_carlo(
 ) -> Dict[str, Any]:
     """
     Run the full Monte Carlo simulation.
-    
+
     Args:
         R: number of noisy replications
         seed: random seed (stored in metadata for reproducibility)
@@ -230,7 +230,7 @@ def run_monte_carlo(
         objectives: list of objective names
         include_clean_test: also run 1 replication with no noise
         verbose: print progress
-        
+
     Returns:
         dict with:
           - "results_df": DataFrame (one row per replication x objective)
@@ -244,9 +244,9 @@ def run_monte_carlo(
         objectives = list(OBJECTIVE_MAP.keys())
     if theta_init is None:
         theta_init = DEFAULT_INITIAL_GUESS.copy()
-    
+
     rng = np.random.default_rng(seed)
-    
+
     # ---- Build the TRUE surface (shared across all replications) ----
     if verbose:
         print("Building true Heston surface...")
@@ -257,7 +257,7 @@ def run_monte_carlo(
         maturity_grid=maturity_grid,
         n_quad=n_quad,
     )
-    
+
     if verbose:
         print(f"  N={surface_clean['N']} contracts, "
               f"maturities={surface_clean['maturity_grid'].tolist()}, "
@@ -268,7 +268,7 @@ def run_monte_carlo(
               f"max={surface_clean['true_ivs'].max():.4f}")
         if surface_clean["iv_inversion_failed"]:
             print(f"  WARNING: {len(surface_clean['iv_inversion_failed'])} IV inversions failed on clean data")
-    
+
     # ---- Clean-data test (no noise) ----
     clean_results = []
     if include_clean_test:
@@ -280,7 +280,7 @@ def run_monte_carlo(
         clean_surface["obs_ivs"] = surface_clean["true_ivs"].copy()
         # Need spreads for L5 even in clean test
         clean_surface = add_synthetic_spreads(clean_surface, spread_fraction=spread_fraction)
-        
+
         res = calibrate_one_surface(
             clean_surface, objectives=objectives,
             theta_init=theta_init, max_iter=max_iter, n_quad=n_quad,
@@ -294,14 +294,14 @@ def run_monte_carlo(
                 maxerr = max(obj_res.get(f"abs_error_{p}", 0) for p in ["kappa","theta","sigma_v","rho","v0"])
                 print(f"  {obj_name}: conv={conv}, max_param_error={maxerr:.6f}, "
                       f"loss={obj_res['final_loss']:.2e}, iters={obj_res['iterations']}")
-    
+
     # ---- Noisy replications ----
     all_results = []
     t0_total = time.time()
-    
+
     if verbose:
         print(f"\n--- Noisy Monte Carlo: R={R}, sigma_noise={sigma_noise} ---")
-    
+
     for rep in range(1, R + 1):
         # 1. Add noise (new draw each replication)
         noisy_surface = add_gaussian_price_noise(
@@ -311,13 +311,13 @@ def run_monte_carlo(
         noisy_surface = compute_obs_ivs(noisy_surface)
         # 3. Add synthetic spreads
         noisy_surface = add_synthetic_spreads(noisy_surface, spread_fraction=spread_fraction)
-        
+
         # 4. Calibrate under all objectives
         rep_results = calibrate_one_surface(
             noisy_surface, objectives=objectives,
             theta_init=theta_init, max_iter=max_iter, n_quad=n_quad,
         )
-        
+
         for obj_name, obj_res in rep_results.items():
             row = {
                 "replication_id": rep,
@@ -328,20 +328,20 @@ def run_monte_carlo(
             }
             row.update(obj_res)
             all_results.append(row)
-        
+
         if verbose:
             elapsed = time.time() - t0_total
             # Show convergence summary for this replication
             n_conv = sum(1 for o in objectives if rep_results[o]["converged"])
             print(f"  Rep {rep:3d}/{R}: {n_conv}/{len(objectives)} converged, "
                   f"elapsed={elapsed:.1f}s")
-    
+
     total_time = time.time() - t0_total
-    
+
     # ---- Build output ----
     results_df = pd.DataFrame(all_results)
     clean_df = pd.DataFrame(clean_results) if clean_results else pd.DataFrame()
-    
+
     metadata = {
         "seed": seed,
         "R": R,
@@ -365,10 +365,10 @@ def run_monte_carlo(
         "total_time_sec": total_time,
         "objectives": objectives,
     }
-    
+
     if verbose:
         print(f"\n  Total time: {total_time:.1f}s ({total_time/60:.1f} min)")
-    
+
     return {
         "results_df": results_df,
         "clean_results_df": clean_df,
